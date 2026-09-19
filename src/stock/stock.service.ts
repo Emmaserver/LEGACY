@@ -8,10 +8,14 @@ import { StockRepository } from './stock.repository';
 import { RegisterEntryDto } from './dto/register-entry.dto';
 import { RegisterExitDto } from './dto/register-exit.dto';
 import { RegisterAdjustmentDto } from './dto/register-adjustment.dto';
+import { AuditService } from '../audit/audit.service';
 
 @Injectable()
 export class StockService {
-  constructor(private readonly stockRepository: StockRepository) {}
+  constructor(
+    private readonly stockRepository: StockRepository,
+    private readonly auditService: AuditService,
+  ) {}
 
   async getCurrentStock(productId: string) {
     const product = await this.stockRepository.findProductWithStock(productId);
@@ -29,19 +33,29 @@ export class StockService {
     return this.stockRepository.findMovementsByProduct(productId);
   }
 
-  async registerEntry(dto: RegisterEntryDto) {
-    await this.getCurrentStock(dto.productId); // valida que o produto existe
+  async registerEntry(dto: RegisterEntryDto, userId: string) {
+    await this.getCurrentStock(dto.productId);
 
-    return this.stockRepository.registerMovement({
+    const result = await this.stockRepository.registerMovement({
       productId: dto.productId,
       tipo: 'ENTRADA',
       quantidade: dto.quantidade,
       motivo: dto.motivo,
-      delta: dto.quantidade, // entrada sempre soma
+      delta: dto.quantidade,
     });
+
+    this.auditService.record({
+      userId,
+      acao: 'ENTRADA_STOCK',
+      entidade: 'Product',
+      entidadeId: dto.productId,
+      detalhes: { quantidade: dto.quantidade, motivo: dto.motivo ?? null },
+    });
+
+    return result;
   }
 
-  async registerExit(dto: RegisterExitDto) {
+  async registerExit(dto: RegisterExitDto, userId: string) {
     const current = await this.getCurrentStock(dto.productId);
 
     if (current.quantidadeAtual < dto.quantidade) {
@@ -50,16 +64,26 @@ export class StockService {
       );
     }
 
-    return this.stockRepository.registerMovement({
+    const result = await this.stockRepository.registerMovement({
       productId: dto.productId,
       tipo: 'SAIDA',
       quantidade: dto.quantidade,
       motivo: dto.motivo,
-      delta: -dto.quantidade, // saída sempre subtrai
+      delta: -dto.quantidade,
     });
+
+    this.auditService.record({
+      userId,
+      acao: 'SAIDA_STOCK',
+      entidade: 'Product',
+      entidadeId: dto.productId,
+      detalhes: { quantidade: dto.quantidade, motivo: dto.motivo ?? null },
+    });
+
+    return result;
   }
 
-  async registerAdjustment(dto: RegisterAdjustmentDto) {
+  async registerAdjustment(dto: RegisterAdjustmentDto, userId: string) {
     const current = await this.getCurrentStock(dto.productId);
 
     if (dto.quantidade === 0) {
@@ -73,12 +97,22 @@ export class StockService {
       );
     }
 
-    return this.stockRepository.registerMovement({
+    const result = await this.stockRepository.registerMovement({
       productId: dto.productId,
       tipo: 'AJUSTE',
       quantidade: Math.abs(dto.quantidade),
       motivo: dto.motivo,
-      delta: dto.quantidade, // ajuste pode ser positivo ou negativo
+      delta: dto.quantidade,
     });
+
+    this.auditService.record({
+      userId,
+      acao: 'AJUSTE_STOCK',
+      entidade: 'Product',
+      entidadeId: dto.productId,
+      detalhes: { quantidade: dto.quantidade, motivo: dto.motivo },
+    });
+
+    return result;
   }
 }

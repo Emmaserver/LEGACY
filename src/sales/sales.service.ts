@@ -10,22 +10,23 @@ import { CreateSaleDto } from './dto/create-sale.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { paginate } from '../common/utils/paginate';
-
+import { AuditService } from '../audit/audit.service';
 
 @Injectable()
 export class SalesService {
   constructor(
     private readonly salesRepository: SalesRepository,
     private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
   ) {}
 
   async findAll(pagination: PaginationDto) {
-	const page = pagination.page ?? 1;
-	const limit = pagination.limit ?? 20;
-	const skip = (page - 1) * limit;
+    const page = pagination.page ?? 1;
+    const limit = pagination.limit ?? 20;
+    const skip = (page - 1) * limit;
 
-	const { data, total }  = await this.salesRepository.findAll(skip, limit);
-return paginate(data, total, page, limit);
+    const { data, total } = await this.salesRepository.findAll(skip, limit);
+    return paginate(data, total, page, limit);
   }
 
   async findById(id: string) {
@@ -36,11 +37,9 @@ return paginate(data, total, page, limit);
     return sale;
   }
 
-  async create(dto: CreateSaleDto) {
+  async create(dto: CreateSaleDto, userId: string) {
     const valorPago = dto.valorPago ?? 0;
 
-    // 1. Buscar os produtos para calcular o valor total estimado
-    //    e validar as regras ANTES de escrever seja o que for.
     const produtos = await this.prisma.product.findMany({
       where: { id: { in: dto.itens.map((i) => i.productId) } },
     });
@@ -61,7 +60,6 @@ return paginate(data, total, page, limit);
 
     const ficaraPago = valorPago >= valorTotalEstimado;
 
-    // 2. Validar regras de negócio ANTES de criar a venda
     let client = null;
     if (dto.clientId) {
       client = await this.prisma.client.findUnique({
@@ -84,15 +82,24 @@ return paginate(data, total, page, limit);
       );
     }
 
-    // 3. Só agora criamos a venda — todas as regras já foram validadas.
-    return this.salesRepository.createSale({
+    const sale = await this.salesRepository.createSale({
       clientId: dto.clientId,
       itens: dto.itens,
       valorPagoInicial: valorPago,
     });
+
+    this.auditService.record({
+      userId,
+      acao: 'CRIAR_VENDA',
+      entidade: 'Sale',
+      entidadeId: sale.id,
+      detalhes: { valorTotal: Number(sale.valorTotal), clientId: dto.clientId ?? null },
+    });
+
+    return sale;
   }
 
-  async registerPayment(saleId: string, dto: RegisterPaymentDto) {
+  async registerPayment(saleId: string, dto: RegisterPaymentDto, userId: string) {
     const sale = await this.findById(saleId);
 
     if (sale.estado === 'CANCELADA') {
@@ -105,11 +112,30 @@ return paginate(data, total, page, limit);
       throw new BadRequestException('Esta venda já está totalmente paga');
     }
 
-    return this.salesRepository.registerPayment(saleId, dto.valor);
+    const updated = await this.salesRepository.registerPayment(saleId, dto.valor);
+
+    this.auditService.record({
+      userId,
+      acao: 'REGISTRAR_PAGAMENTO',
+      entidade: 'Sale',
+      entidadeId: saleId,
+      detalhes: { valor: dto.valor },
+    });
+
+    return updated;
   }
 
-  async cancel(id: string) {
-    await this.findById(id); // valida que existe
-    return this.salesRepository.cancelSale(id);
+  async cancel(id: string, userId: string) {
+    await this.findById(id);
+    const cancelled = await this.salesRepository.cancelSale(id);
+
+    this.auditService.record({
+      userId,
+      acao: 'CANCELAR_VENDA',
+      entidade: 'Sale',
+      entidadeId: id,
+    });
+
+    return cancelled;
   }
 }

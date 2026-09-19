@@ -11,9 +11,10 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { ReportsModule } from './reports/reports.module';
+import { AuditModule } from './audit/audit.module';
 
 @Module({
-  imports: [PrismaModule, ProductsModule, CategoriesModule, ClientsModule, StockModule, SalesModule, AuthModule, UsersModule, DashboardModule, ReportsModule],
+  imports: [PrismaModule, ProductsModule, CategoriesModule, ClientsModule, StockModule, SalesModule, AuthModule, UsersModule, DashboardModule, ReportsModule, AuditModule],
   controllers: [AppController],
   providers: [AppService],
 })

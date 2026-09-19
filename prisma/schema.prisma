@@ -166,5 +166,21 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  auditLogs    AuditLog[]
+
   @@map("users")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  acao        String
+  entidade    String
+  entidadeId  String?
+  detalhes    Json?
+  createdAt   DateTime @default(now())
+
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
 }
