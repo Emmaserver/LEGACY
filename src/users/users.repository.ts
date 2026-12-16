@@ -33,4 +33,19 @@ export class UsersRepository {
       select: { id: true, nome: true, email: true, papel: true, estado: true },
     });
   }
+
+  findByIdWithHash(id: string) {
+    return this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true, passwordHash: true, estado: true },
+    });
+  }
+
+  updatePassword(id: string, passwordHash: string) {
+    return this.prisma.user.update({
+      where: { id },
+      data: { passwordHash },
+      select: { id: true },
+    });
+  }
 }

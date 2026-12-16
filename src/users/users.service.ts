@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { UsersRepository } from './users.repository';
 import { CreateUserDto } from './dto/create-user.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { paginate } from '../common/utils/paginate';
 import { AuditService } from '../audit/audit.service';
@@ -55,5 +56,31 @@ export class UsersService {
     });
 
     return updated;
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.usersRepository.findByIdWithHash(userId);
+    if (!user) throw new NotFoundException('Utilizador não encontrado');
+
+    const matches = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!matches) {
+      throw new BadRequestException('Password atual incorreta');
+    }
+
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('A nova password tem de ser diferente da atual');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    await this.usersRepository.updatePassword(userId, passwordHash);
+
+    this.auditService.record({
+      userId,
+      acao: 'ALTERAR_PASSWORD',
+      entidade: 'User',
+      entidadeId: userId,
+    });
+    
+    return { message: 'Password alterada com sucesso' };
   }
 }
