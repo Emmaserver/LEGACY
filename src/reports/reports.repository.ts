@@ -28,7 +28,7 @@ export class ReportsRepository {
 
   getVendasPorCliente(clientId: string) {
     return this.prisma.sale.findMany({
-      where: { clientId },
+      where: { clientId, estado: 'ATIVA' },
       include: { pagamentos: true },
       orderBy: { createdAt: 'desc' },
     });
