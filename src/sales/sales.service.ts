@@ -1,3 +1,4 @@
+import { SalesQueryDto } from './dto/sales-query.dto';
 import {
   Injectable,
   NotFoundException,
@@ -20,12 +21,15 @@ export class SalesService {
     private readonly auditService: AuditService,
   ) {}
 
-  async findAll(pagination: PaginationDto) {
-    const page = pagination.page ?? 1;
-    const limit = pagination.limit ?? 20;
+  async findAll(query: SalesQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
 
-    const { data, total } = await this.salesRepository.findAll(skip, limit);
+    const { data, total } = await this.salesRepository.findAll(skip, limit, {
+      filtro: query.filtro,
+      search: query.search,
+    });
     return paginate(data, total, page, limit);
   }
 

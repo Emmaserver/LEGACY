@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common
 import { SalesService } from './sales.service';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
-import { PaginationDto } from '../common/dto/pagination.dto';
+import { SalesQueryDto } from './dto/sales-query.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
 @Controller('sales')
@@ -15,8 +15,8 @@ export class SalesController {
   }
 
   @Get()
-  findAll(@Query() pagination: PaginationDto) {
-    return this.salesService.findAll(pagination);
+  findAll(@Query() query: SalesQueryDto) {
+    return this.salesService.findAll(query);
   }
 
   @Get(':id')

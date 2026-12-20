@@ -1,5 +1,6 @@
 import { Injectable, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '../generated/prisma/client';
 
 interface SaleItemInput {
   productId: string;
@@ -10,19 +11,37 @@ interface SaleItemInput {
 export class SalesRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-	  async findAll(skip: number, take: number) {
-		    const [data, total] = await Promise.all([
-	this.prisma.sale.findMany({
-	skip,
-	take,
-     include: { itens: true, pagamentos: true, client: true },
-      orderBy: { createdAt: 'desc' },
-    }),
-	this.prisma.sale.count(),
-	]);
+  async findAll(
+    skip: number,
+    take: number,
+    filtros: { filtro?: 'TODAS' | 'DIVIDAS'; search?: string } = {},
+  ) {
+    const where: Prisma.SaleWhereInput = {};
 
-	return { data, total };
+    if (filtros.filtro === 'DIVIDAS') {
+      where.estado = 'ATIVA';
+      where.estadoPagamento = { in: ['PENDENTE', 'PARCIAL'] };
+    }
+
+    const search = filtros.search?.trim();
+    if (search) {
+      where.client = { nome: { contains: search, mode: 'insensitive' } };
+    }
+
+    const [data, total] = await Promise.all([
+      this.prisma.sale.findMany({
+        where,
+        skip,
+        take,
+        include: { itens: true, pagamentos: true, client: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.sale.count({ where }),
+    ]);
+
+    return { data, total };
   }
+
 
   findById(id: string) {
     return this.prisma.sale.findUnique({
